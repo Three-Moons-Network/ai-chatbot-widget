@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock, patch
 
-
 from src.handler import (
     ConversationRecord,
     handle_get_chat,
@@ -264,19 +263,21 @@ class TestLambdaHandler:
 
     def test_lambda_handler_string_body(self, mock_anthropic):
         """Test lambda_handler with string body (API Gateway format)."""
-        with patch("src.handler.get_conversation", return_value=None):
-            with patch("src.handler.anthropic.Anthropic") as mock_anthropic_cls:
-                mock_anthropic_cls.return_value = mock_anthropic.return_value
-                with patch("src.handler.save_conversation", return_value=True):
-                    event = {
-                        "requestContext": {"http": {"method": "POST"}},
-                        "rawPath": "/chat",
-                        "body": '{"session_id": "test-123", "message": "hi"}',
-                    }
+        with (
+            patch("src.handler.get_conversation", return_value=None),
+            patch("src.handler.anthropic.Anthropic") as mock_anthropic_cls,
+            patch("src.handler.save_conversation", return_value=True),
+        ):
+            mock_anthropic_cls.return_value = mock_anthropic.return_value
+            event = {
+                "requestContext": {"http": {"method": "POST"}},
+                "rawPath": "/chat",
+                "body": '{"session_id": "test-123", "message": "hi"}',
+            }
 
-                    result = lambda_handler(event, None)
+            result = lambda_handler(event, None)
 
-                    assert result["statusCode"] == 200
+            assert result["statusCode"] == 200
 
     def test_lambda_handler_invalid_json_body(self):
         """Test lambda_handler with invalid JSON body."""
@@ -314,6 +315,10 @@ class TestDatabaseOperations:
             assert item["session_id"] == "user-123"
             assert len(item["messages"]) == 2
             assert "ttl" in item
+            # Stored timestamps are UTC with a trailing Z and no numeric offset
+            for field in ("created_at", "expires_at", "updated_at"):
+                assert item[field].endswith("Z")
+                assert "+00:00" not in item[field]
 
     @patch("src.handler.dynamodb.Table")
     def test_save_conversation_failure(self, mock_table_cls):
@@ -339,33 +344,37 @@ class TestClaudeIntegration:
         """Test that POST /chat uses the configured Claude model."""
         mock_anthropic_cls.return_value = mock_anthropic.return_value
 
-        with patch("src.handler.get_conversation", return_value=None):
-            with patch("src.handler.save_conversation", return_value=True):
-                body = {
-                    "session_id": "user-123",
-                    "message": "Test message",
-                }
+        with (
+            patch("src.handler.get_conversation", return_value=None),
+            patch("src.handler.save_conversation", return_value=True),
+        ):
+            body = {
+                "session_id": "user-123",
+                "message": "Test message",
+            }
 
-                response_body, status_code = handle_post_chat(body)
+            response_body, status_code = handle_post_chat(body)
 
-                assert status_code == 200
-                assert response_body["model"] == "claude-sonnet-4-20250514"
+            assert status_code == 200
+            assert response_body["model"] == "claude-sonnet-4-20250514"
 
     @patch("src.handler.anthropic.Anthropic")
     def test_post_chat_returns_usage_stats(self, mock_anthropic_cls, mock_anthropic):
         """Test that POST /chat returns token usage stats."""
         mock_anthropic_cls.return_value = mock_anthropic.return_value
 
-        with patch("src.handler.get_conversation", return_value=None):
-            with patch("src.handler.save_conversation", return_value=True):
-                body = {
-                    "session_id": "user-123",
-                    "message": "Test message",
-                }
+        with (
+            patch("src.handler.get_conversation", return_value=None),
+            patch("src.handler.save_conversation", return_value=True),
+        ):
+            body = {
+                "session_id": "user-123",
+                "message": "Test message",
+            }
 
-                response_body, status_code = handle_post_chat(body)
+            response_body, status_code = handle_post_chat(body)
 
-                assert status_code == 200
-                assert "usage" in response_body
-                assert "input_tokens" in response_body["usage"]
-                assert "output_tokens" in response_body["usage"]
+            assert status_code == 200
+            assert "usage" in response_body
+            assert "input_tokens" in response_body["usage"]
+            assert "output_tokens" in response_body["usage"]
