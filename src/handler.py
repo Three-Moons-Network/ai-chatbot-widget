@@ -16,6 +16,7 @@ import logging
 import os
 import time
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import anthropic
@@ -140,12 +141,10 @@ def save_conversation(session_id: str, messages: list[dict[str, Any]]) -> bool:
         now = int(time.time())
         ttl = now + (CONVERSATION_TTL_HOURS * 3600)
 
-        from datetime import datetime, timedelta
-
-        created_at = datetime.utcnow().isoformat() + "Z"
-        expires_at = (
-            datetime.utcnow() + timedelta(hours=CONVERSATION_TTL_HOURS)
-        ).isoformat() + "Z"
+        now_utc = datetime.now(UTC)
+        expires_utc = now_utc + timedelta(hours=CONVERSATION_TTL_HOURS)
+        created_at = now_utc.isoformat().replace("+00:00", "Z")
+        expires_at = expires_utc.isoformat().replace("+00:00", "Z")
 
         table.put_item(
             Item={
@@ -238,8 +237,8 @@ def handle_post_chat(body: dict[str, Any]) -> tuple[dict, int]:
     except anthropic.APIError as exc:
         logger.error(f"Claude API error: {exc}")
         return {"error": "AI service temporarily unavailable. Please retry."}, 502
-    except Exception as exc:
-        logger.error(f"Unexpected error calling Claude: {exc}")
+    except Exception:
+        logger.exception("Unexpected error calling Claude")
         return {"error": "Internal server error"}, 500
 
     # Add assistant response
